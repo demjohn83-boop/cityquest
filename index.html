@@ -3,24 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сити Квест — админка</title>
+<title>Сити Квест</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; margin: 0; padding: 12px 14px 80px; background: var(--tg-theme-bg-color, #f5f5f5); color: var(--tg-theme-text-color, #111); }
-  h1 { font-size: 20px; margin: 8px 0 12px; }
-  h2 { font-size: 17px; margin: 16px 0 8px; }
-  button { font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 0; background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #fff); margin: 4px 4px 4px 0; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--tg-theme-link-color, #2481cc); border: 1px solid var(--tg-theme-hint-color, #ccc); }
-  button.danger { background: #c0392b; color: #fff; }
-  .card { background: var(--tg-theme-secondary-bg-color, #fff); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
-  .t { font-weight: 600; }
-  .m { font-size: 13px; opacity: .7; margin-top: 2px; }
-  label { display: block; margin: 10px 0 2px; font-size: 13px; opacity: .8; }
-  input, textarea, select { width: 100%; box-sizing: border-box; font-size: 15px; padding: 8px 10px; border: 1px solid var(--tg-theme-hint-color, #ccc); border-radius: 8px; background: var(--tg-theme-bg-color, #fff); color: inherit; }
-  textarea { min-height: 60px; }
+  * { -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.4; margin: 0; padding: 14px 14px 90px; background: var(--tg-theme-bg-color, #f1f3f5); color: var(--tg-theme-text-color, #111); }
+  h1 { font-size: 22px; margin: 6px 0 12px; letter-spacing: -0.2px; }
+  h2 { font-size: 17px; margin: 18px 0 8px; }
+  button { font-size: 15px; font-weight: 600; padding: 10px 14px; border-radius: 12px; border: 0; background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #fff); margin: 4px 6px 4px 0; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: transparent; color: var(--tg-theme-link-color, #2481cc); border: 1px solid var(--tg-theme-hint-color, #ccd2da); font-weight: 500; box-shadow: none; }
+  button.danger { background: #d64541; color: #fff; }
+  .card { background: var(--tg-theme-secondary-bg-color, #fff); border-radius: 14px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .t { font-weight: 700; font-size: 16px; }
+  .m { font-size: 13px; opacity: .68; margin-top: 3px; }
+  label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 600; opacity: .75; }
+  input, textarea, select { width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px 12px; border: 1px solid var(--tg-theme-hint-color, #ccd2da); border-radius: 10px; background: var(--tg-theme-bg-color, #fff); color: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
-  .err { color: #c0392b; }
+  .err { color: #d64541; font-weight: 500; }
+  img.pic { display: block; max-width: 100%; border-radius: 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -36,6 +39,7 @@ var currentQuest = null;
 var ME = null;
 var allQuests = null;
 var showAllQuests = false;
+var pendingCount = 0;
 
 function esc(s) {
   return String(s === undefined || s === null ? '' : s).replace(/[&<>'"]/g, function (c) {
@@ -102,6 +106,7 @@ function back() { return '<button class="ghost" onclick="showQuests()">← К с
 function showQuests() {
   api('quests').then(function (r) {
     allQuests = r.quests || [];
+    pendingCount = r.pending || 0;
     renderQuests();
   }).catch(fail);
 }
@@ -115,6 +120,9 @@ function renderQuests() {
   var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест · Админка</h1>' +
     '<button class="ghost" onclick="tgClose()">✖</button></div>' +
     '<button onclick="newQuest()">➕ Новый квест</button>' +
+    '<button class="ghost" onclick="showAllRegs()">📋 Заявки' + (pendingCount ? ' (' + pendingCount + ')' : '') + '</button>' +
+    '<button class="ghost" onclick="showAllBoard()">🏆 Общий рейтинг</button>' +
+    '<button class="ghost" onclick="showAdmins()">👥 Админы</button>' +
     '<button class="ghost" onclick="showMy()">👤 Как участник</button>' +
     '<div style="margin-top:6px"><button class="ghost" onclick="toggleAllQuests()">' +
     (showAllQuests ? 'Скрыть неактивные' : 'Показать все (' + all.length + ')') + '</button></div>';
@@ -128,6 +136,87 @@ function renderQuests() {
       '<button onclick="showQuest(' + q.id + ')">Открыть</button></div>';
   });
   root.innerHTML = h;
+}
+
+function showAllRegs() {
+  api('allRegs').then(function (r) {
+    var h = '<h1>📋 Заявки</h1>';
+    if (!r.regs.length) { h += '<p class="m">Новых заявок нет.</p>'; }
+    r.regs.forEach(function (g) {
+      h += '<div class="card"><div class="t">' + esc(g.name || g.user_id) + '</div>' +
+        '<div class="m">Квест: ' + esc(g.event_title) + '</div>' +
+        '<div class="m">' + esc(g.status) + (g.paid ? ' · оплачен' : '') + '</div>' +
+        '<button onclick="actAll(\'approve\',' + g.id + ')">✅ Допустить</button>' +
+        '<button onclick="actAll(\'reject\',' + g.id + ')">❌ Отклонить</button>' +
+        '<button class="ghost" onclick="actAll(\'paid\',' + g.id + ')">💰 Оплачено</button>' +
+        '</div>';
+    });
+    h += '<button class="ghost" onclick="showQuests()">← В админку</button>';
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function actAll(action, regId) {
+  api(action, { regId: regId }).then(function () { showAllRegs(); }).catch(fail);
+}
+
+function showAllBoard() {
+  api('leaderboardAll').then(function (r) {
+    var h = '<h1>🏆 Общий рейтинг</h1>';
+    if (!r.rows.length) { h += '<p class="m">Пока никто не финишировал.</p>'; }
+    r.rows.forEach(function (x, i) {
+      h += '<div class="card">' + (i + 1) + '. ' + esc(x.name) + ' — ' + esc(x.score) + ' б.' +
+        (x.quests ? ' <span class="m">(' + x.quests + ' кв.)</span>' : '') + '</div>';
+    });
+    h += '<button class="ghost" onclick="' + (ME && ME.isAdmin ? 'showQuests()' : 'showMy()') + '">← Назад</button>';
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function showAdmins() {
+  api('admins').then(function (r) {
+    var h = '<h1>👥 Админы</h1>';
+    h += '<div class="card"><div class="t">👑 ' + esc(r.owner.name) + '</div>' +
+      '<div class="m">ID ' + r.owner.id + ' · владелец, суперадмин — убрать нельзя</div></div>';
+    h += '<h2>Админы</h2>';
+    if (!r.admins.length) { h += '<p class="m">Дополнительных админов нет.</p>'; }
+    r.admins.forEach(function (a) {
+      h += '<div class="card"><div class="t">' + esc(a.name || ('ID ' + a.user_id)) + '</div>' +
+        '<div class="m">ID ' + a.user_id + '</div>' +
+        '<button class="danger" onclick="removeAdm(' + a.user_id + ')">✕ Убрать</button></div>';
+    });
+    var cand = r.users.filter(function (u) {
+      if (Number(u.id) === Number(r.owner.id)) { return false; }
+      for (var i = 0; i < r.admins.length; i++) {
+        if (Number(r.admins[i].user_id) === Number(u.id)) { return false; }
+      }
+      return true;
+    });
+    h += '<h2>Добавить админа</h2>';
+    if (!cand.length) { h += '<p class="m">Нет пользователей для добавления (человек должен сначала нажать /start в боте).</p>'; }
+    cand.forEach(function (u) {
+      h += '<div class="card"><div class="t">' + esc(u.name || ('ID ' + u.id)) + '</div>' +
+        '<div class="m">ID ' + u.id + '</div>' +
+        '<button onclick="addAdm(' + u.id + ')">＋ Сделать админом</button></div>';
+    });
+    h += '<h2>Добавить по ID</h2><input id="adm-id" placeholder="Telegram ID">' +
+      '<button onclick="addAdmById()">Добавить</button>';
+    h += '<div style="margin-top:8px"><button class="ghost" onclick="showQuests()">← В админку</button></div>';
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function addAdm(uid) { api('addAdmin', { userId: uid }).then(function () { showAdmins(); }).catch(fail); }
+
+function removeAdm(uid) {
+  if (!confirm('Убрать админа?')) { return; }
+  api('removeAdmin', { userId: uid }).then(function () { showAdmins(); }).catch(fail);
+}
+
+function addAdmById() {
+  var v = (document.getElementById('adm-id').value || '').trim();
+  if (!/^\d+$/.test(v)) { alert('Введи числовой Telegram ID'); return; }
+  addAdm(Number(v));
 }
 
 function newQuest() {
@@ -172,6 +261,7 @@ function showQuest(id) {
         '<div class="m">' + esc(p.type) + (p.type === 'geo' ? ' · радиус ' + esc(p.radius) + ' м' : '') +
         ' · ответ: ' + esc(p.answer || '—') + '</div>' +
         (p.hint ? '<div class="m">подсказка: ' + esc(p.hint) + '</div>' : '') +
+        (p.photo ? '<img class="pic" src="' + esc(p.photo) + '" style="max-height:140px" alt="">' : '') +
         '<button onclick="editPoint(' + p.id + ')">✎ Изменить</button>' +
         '<button class="danger" onclick="delPoint(' + p.id + ')">✕ Удалить</button>' +
         '</div>';
@@ -225,12 +315,15 @@ function pointForm(p) {
     '<label>Задание</label><textarea id="p-q">' + esc(p.question || '') + '</textarea>' +
     '<label>Правильный ответ (для текстовой)</label><input id="p-a" value="' + esc(p.answer || '') + '">' +
     '<label>Подсказка</label><input id="p-h" value="' + esc(p.hint || '') + '">' +
+    '<label>Фото (ссылка URL, необязательно)</label><input id="p-photo" value="' + esc(p.photo || '') + '" placeholder="https://...">' +
     '<div class="row">' +
     '<div><label>Широта</label><input id="p-lat" value="' + esc(p.lat || '') + '"></div>' +
     '<div><label>Долгота</label><input id="p-lng" value="' + esc(p.lng || '') + '"></div>' +
     '<div><label>Радиус (м)</label><input id="p-r" value="' + esc(p.radius || '') + '"></div>' +
     '</div>' +
-    '<p class="m">Для гео-точки заполни широту/долготу и радиус; для текстовой — ответ.</p>' +
+    '<div style="margin-top:6px"><button class="ghost" onclick="fillMyGeo()">📍 Мои координаты</button>' +
+    '<button class="ghost" onclick="openPointMap()">🗺 На карте</button></div>' +
+    '<p class="m">Для гео-точки: встань в точке → «📍 Мои координаты» → укажи радиус. Для текстовой — ответ.</p>' +
     '<div style="margin-top:12px"><button onclick="savePoint(' + (p.id || 0) + ')">Сохранить точку</button>' +
     '<button class="ghost" onclick="showQuest(' + (currentQuest && currentQuest.id) + ')">Назад</button></div>';
 }
@@ -253,10 +346,40 @@ function savePoint(pointId) {
     question: document.getElementById('p-q').value.trim(),
     answer: document.getElementById('p-a').value.trim(),
     hint: document.getElementById('p-h').value.trim(),
+    photo: document.getElementById('p-photo').value.trim(),
     lat: document.getElementById('p-lat').value.trim(),
     lng: document.getElementById('p-lng').value.trim(),
     radius: document.getElementById('p-r').value.trim()
   }).then(function () { showQuest(qid); }).catch(fail);
+}
+
+function fillMyGeo() {
+  function put(lat, lng) {
+    document.getElementById('p-lat').value = String(lat).toFixed(6);
+    document.getElementById('p-lng').value = String(lng).toFixed(6);
+  }
+  function fallback() {
+    if (!navigator.geolocation) { alert('Геолокация недоступна'); return; }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) { put(pos.coords.latitude, pos.coords.longitude); },
+      function () { alert('Не удалось получить геолокацию'); },
+      { enableHighAccuracy: true });
+  }
+  if (tg && tg.LocationManager) {
+    tg.LocationManager.init().then(function () { return tg.LocationManager.getLocation(); })
+      .then(function (loc) {
+        if (loc && loc.latitude !== undefined) { put(loc.latitude, loc.longitude); } else { fallback(); }
+      })
+      .catch(fallback);
+  } else { fallback(); }
+}
+
+function openPointMap() {
+  var lat = (document.getElementById('p-lat') || {}).value || '';
+  var lng = (document.getElementById('p-lng') || {}).value || '';
+  if (!lat || !lng) { alert('Сначала укажи координаты'); return; }
+  var u = 'https://maps.google.com/?q=' + encodeURIComponent(lat + ',' + lng);
+  if (tg && tg.openLink) { tg.openLink(u); } else { window.open(u, '_blank'); }
 }
 
 function delPoint(id) {
@@ -316,6 +439,7 @@ function showMy() {
     var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест</h1>' +
       '<button class="ghost" onclick="tgClose()">✖</button></div>';
     if (ME && ME.isAdmin) { h += '<button class="ghost" onclick="showQuests()">🛠 В админку</button>'; }
+    h += '<button class="ghost" onclick="showAllBoard()">🏆 Общий рейтинг</button>';
     h += '<div class="m">Запишись на квест → жди подтверждения админа → жми «Войти» → выполняй задания. Регистр букв не важен.</div>';
     if (!r.events.length) { h += '<p class="m">Пока нет активных квестов.</p>'; }
     r.events.forEach(function (ev) {
@@ -327,6 +451,7 @@ function showMy() {
 
       if (ev.run && ev.run.status === 'active' && ev.task) {
         h += '<div style="margin-top:8px"><b>Задание ' + ev.task.seq + ':</b><br>' + esc(ev.task.question) + '</div>';
+        if (ev.task.photo) { h += '<img class="pic" src="' + esc(ev.task.photo) + '" alt="">'; }
         if (ev.task.type === 'geo') {
           h += '<button onclick="sendGeo(' + ev.id + ')">📍 Отправить геолокацию</button>';
         } else {
@@ -336,7 +461,11 @@ function showMy() {
       } else if (ev.run && ev.run.status === 'finished') {
         h += '<div class="m">Квест пройден · ' + ev.run.score + ' б.</div>';
       } else if (ev.reg === 'admitted') {
-        h += '<button onclick="enterEvent(' + ev.id + ')">Войти</button>';
+        if (ev.started) {
+          h += '<button onclick="enterEvent(' + ev.id + ')">Войти</button>';
+        } else {
+          h += '<div class="m">Старт: ' + (ev.starts_at ? new Date(Number(ev.starts_at)).toLocaleString('ru-RU') : '—') + ' — кнопка «Войти» появится после старта.</div>';
+        }
       } else if (ev.reg === 'pending') {
         h += '<div class="m">Заявка на рассмотрении. Жди подтверждения админа.</div>';
       } else if (ev.reg === 'rejected') {
