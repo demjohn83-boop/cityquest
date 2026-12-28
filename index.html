@@ -40,23 +40,52 @@ function esc(s) {
   });
 }
 
-var jsonpSeq = 0;
+var reqSeq = 0;
+var apiPending = {};
+window.addEventListener('message', function (ev) {
+  var d = ev.data;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } }
+  if (!d || d.__cq !== 1) { return; }
+  var p = apiPending[d.id];
+  if (!p) { return; }
+  delete apiPending[d.id];
+  if (!d.res || d.res.ok === false) { p.reject(new Error((d.res && d.res.error) || 'Ошибка')); }
+  else { p.resolve(d.res); }
+});
+
 function api(action, payload) {
   return new Promise(function (resolve, reject) {
     if (!API_URL) { reject(new Error('Нет адреса API — открой приложение кнопкой в боте')); return; }
-    var cb = '__cb' + (++jsonpSeq) + '_' + Date.now();
-    window[cb] = function (r) {
-      try { delete window[cb]; } catch (e) {}
-      if (!r || r.ok === false) { reject(new Error((r && r.error) || 'Ошибка')); }
-      else { resolve(r); }
-    };
-    var s = document.createElement('script');
-    s.src = API_URL + '?api=' + encodeURIComponent(action) +
-      '&initData=' + encodeURIComponent(INIT) +
-      '&d=' + encodeURIComponent(JSON.stringify(payload || {})) +
-      '&callback=' + cb;
-    s.onerror = function () { reject(new Error('Нет связи с сервером. API: ' + API_URL)); };
-    document.body.appendChild(s);
+    var id = 'r' + (++reqSeq) + '_' + Date.now();
+    apiPending[id] = { resolve: resolve, reject: reject };
+
+    var frameName = 'apif_' + id;
+    var f = document.createElement('iframe');
+    f.name = frameName;
+    f.style.display = 'none';
+    document.body.appendChild(f);
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = API_URL;
+    form.target = frameName;
+    form.style.display = 'none';
+    function add(name, value) {
+      var i = document.createElement('input');
+      i.type = 'hidden'; i.name = name; i.value = value;
+      form.appendChild(i);
+    }
+    add('apipost', '1');
+    add('api', action);
+    add('initData', INIT);
+    add('d', JSON.stringify(payload || {}));
+    add('rid', id);
+    document.body.appendChild(form);
+    form.submit();
+
+    setTimeout(function () {
+      if (apiPending[id]) { delete apiPending[id]; reject(new Error('Сервер не ответил (таймаут)')); }
+    }, 25000);
   });
 }
 
