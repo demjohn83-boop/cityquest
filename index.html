@@ -55,7 +55,7 @@ function api(action, payload) {
       '&initData=' + encodeURIComponent(INIT) +
       '&d=' + encodeURIComponent(JSON.stringify(payload || {})) +
       '&callback=' + cb;
-    s.onerror = function () { reject(new Error('Нет связи с сервером')); };
+    s.onerror = function () { reject(new Error('Нет связи с сервером. API: ' + API_URL)); };
     document.body.appendChild(s);
   });
 }
