@@ -33,6 +33,9 @@ var API_URL = '';
 try { API_URL = new URLSearchParams(window.location.search).get('api') || ''; } catch (e) {}
 var root = document.getElementById('root');
 var currentQuest = null;
+var ME = null;
+var allQuests = null;
+var showAllQuests = false;
 
 function esc(s) {
   return String(s === undefined || s === null ? '' : s).replace(/[&<>'"]/g, function (c) {
@@ -91,24 +94,40 @@ function api(action, payload) {
 
 function fail(e) {
   root.innerHTML = '<p class="err">Ошибка: ' + esc(e && e.message ? e.message : e) + '</p>' +
-    '<button class="ghost" onclick="showQuests()">← К списку</button>';
+    '<button class="ghost" onclick="initApp()">← Назад</button>';
 }
 
 function back() { return '<button class="ghost" onclick="showQuests()">← К списку</button>'; }
 
 function showQuests() {
   api('quests').then(function (r) {
-    var h = '<h1>Сити Квест · Админка</h1><button onclick="newQuest()">➕ Новый квест</button>';
-    if (!r.quests || !r.quests.length) { h += '<p class="m">Квестов пока нет.</p>'; }
-    (r.quests || []).forEach(function (q) {
-      h += '<div class="card"><div class="t">' + esc(q.title) + '</div>' +
-        '<div class="m">' + esc(q.city || '') + ' · ' +
-        (q.starts_at ? new Date(Number(q.starts_at)).toLocaleString('ru-RU') : '—') +
-        ' · точек: ' + q.points + ' · ' + esc(q.status || '') + '</div>' +
-        '<button onclick="showQuest(' + q.id + ')">Открыть</button></div>';
-    });
-    root.innerHTML = h;
+    allQuests = r.quests || [];
+    renderQuests();
   }).catch(fail);
+}
+
+function toggleAllQuests() { showAllQuests = !showAllQuests; renderQuests(); }
+function tgClose() { if (tg && tg.close) { tg.close(); } }
+
+function renderQuests() {
+  var all = allQuests || [];
+  var list = all.filter(function (q) { return showAllQuests || q.status === 'active'; });
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест · Админка</h1>' +
+    '<button class="ghost" onclick="tgClose()">✖</button></div>' +
+    '<button onclick="newQuest()">➕ Новый квест</button>' +
+    '<button class="ghost" onclick="showMy()">👤 Как участник</button>' +
+    '<div style="margin-top:6px"><button class="ghost" onclick="toggleAllQuests()">' +
+    (showAllQuests ? 'Скрыть неактивные' : 'Показать все (' + all.length + ')') + '</button></div>';
+  if (!list.length) { h += '<p class="m">Квестов пока нет.</p>'; }
+  list.forEach(function (q) {
+    h += '<div class="card"><div class="t">' + esc(q.title) + '</div>' +
+      '<div class="m">' + esc(q.city || '') + ' · ' +
+      (q.starts_at ? new Date(Number(q.starts_at)).toLocaleString('ru-RU') : '—') +
+      ' · точек: ' + q.points + ' · ' + esc(q.status || '') + '</div>' +
+      (q.description ? '<div class="m">' + esc(q.description) + '</div>' : '') +
+      '<button onclick="showQuest(' + q.id + ')">Открыть</button></div>';
+  });
+  root.innerHTML = h;
 }
 
 function newQuest() {
@@ -116,6 +135,7 @@ function newQuest() {
     '<label>Название</label><input id="f-title">' +
     '<label>Город</label><input id="f-city" value="Нячанг">' +
     '<label>Старт (дата и время)</label><input id="f-start" type="datetime-local">' +
+    '<label>Описание для участника</label><textarea id="f-desc" placeholder="Что это за квест, что нужно делать"></textarea>' +
     '<div style="margin-top:12px"><button onclick="createQuest()">Создать</button>' +
     '<button class="ghost" onclick="showQuests()">← Назад</button></div>';
 }
@@ -126,6 +146,7 @@ function createQuest() {
     title: document.getElementById('f-title').value.trim() || 'Квест',
     city: document.getElementById('f-city').value.trim(),
     starts_at: st ? new Date(st).getTime() : Date.now(),
+    description: document.getElementById('f-desc').value.trim(),
     status: 'active'
   }).then(function (r) { showQuest(r.id); }).catch(fail);
 }
@@ -137,10 +158,12 @@ function showQuest(id) {
     var h = '<h1>' + esc(ev.title) + '</h1>' +
       '<div class="m">' + esc(ev.city || '') + ' · ' +
       (Number(ev.starts_at) ? new Date(Number(ev.starts_at)).toLocaleString('ru-RU') : '—') + '</div>' +
+      (ev.description ? '<div class="m">' + esc(ev.description) + '</div>' : '') +
       '<div style="margin-top:10px">' +
       '<button onclick="showRegs()">📋 Заявки</button>' +
       '<button onclick="showBoard()">🏆 Лидерборд</button>' +
       '<button class="ghost" onclick="editEvent(' + id + ')">✎ Данные квеста</button>' +
+      '<button class="ghost" onclick="showMy()">👤 Как участник</button>' +
       '</div>';
     h += '<h2>Точки (' + r.points.length + ')</h2>';
     r.points.forEach(function (p) {
@@ -168,6 +191,7 @@ function editEvent(id) {
     root.innerHTML = '<h1>Данные квеста</h1>' +
       '<label>Название</label><input id="e-title" value="' + esc(ev.title) + '">' +
       '<label>Город</label><input id="e-city" value="' + esc(ev.city) + '">' +
+      '<label>Описание для участника</label><textarea id="e-desc">' + esc(ev.description || '') + '</textarea>' +
       '<label>Старт</label><input id="e-start" type="datetime-local" value="' + local + '">' +
       '<label>Статус</label><select id="e-status">' +
       ['active', 'draft', 'finished'].map(function (s) {
@@ -185,6 +209,7 @@ function saveEvent(id) {
     title: document.getElementById('e-title').value.trim(),
     city: document.getElementById('e-city').value.trim(),
     starts_at: st ? new Date(st).getTime() : Date.now(),
+    description: document.getElementById('e-desc').value.trim(),
     status: document.getElementById('e-status').value
   }).then(function () { showQuest(id); }).catch(fail);
 }
@@ -281,18 +306,24 @@ function initApp() {
     return;
   }
   api('me').then(function (u) {
+    ME = u;
     if (u.isAdmin) { showQuests(); } else { showMy(); }
   }).catch(fail);
 }
 
 function showMy() {
   api('myEvents').then(function (r) {
-    var h = '<h1>Сити Квест</h1>';
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест</h1>' +
+      '<button class="ghost" onclick="tgClose()">✖</button></div>';
+    if (ME && ME.isAdmin) { h += '<button class="ghost" onclick="showQuests()">🛠 В админку</button>'; }
+    h += '<div class="m">Запишись на квест → жди подтверждения админа → жми «Войти» → выполняй задания. Регистр букв не важен.</div>';
     if (!r.events.length) { h += '<p class="m">Пока нет активных квестов.</p>'; }
     r.events.forEach(function (ev) {
       h += '<div class="card"><div class="t">' + esc(ev.title) + '</div>' +
         '<div class="m">' + esc(ev.city || '') + ' · ' +
-        (ev.starts_at ? new Date(Number(ev.starts_at)).toLocaleString('ru-RU') : '—') + '</div>';
+        (ev.starts_at ? new Date(Number(ev.starts_at)).toLocaleString('ru-RU') : '—') +
+        (ev.points ? ' · точек: ' + ev.points : '') + '</div>' +
+        (ev.description ? '<div class="m">' + esc(ev.description) + '</div>' : '');
 
       if (ev.run && ev.run.status === 'active' && ev.task) {
         h += '<div style="margin-top:8px"><b>Задание ' + ev.task.seq + ':</b><br>' + esc(ev.task.question) + '</div>';
@@ -313,8 +344,21 @@ function showMy() {
       } else {
         h += '<button onclick="registerEvent(' + ev.id + ')">Записаться</button>';
       }
+      h += '<button class="ghost" onclick="showMyBoard(' + ev.id + ')">🏆 Рейтинг</button>';
       h += '</div>';
     });
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function showMyBoard(evId) {
+  api('leaderboard', { eventId: evId }).then(function (r) {
+    var h = '<h1>🏆 Лидерборд</h1>';
+    if (!r.rows.length) { h += '<p class="m">Пока никто не финишировал.</p>'; }
+    r.rows.forEach(function (x, i) {
+      h += '<div class="card">' + (i + 1) + '. ' + esc(x.name) + ' — ' + esc(x.score) + ' б.</div>';
+    });
+    h += '<button class="ghost" onclick="showMy()">← Назад</button>';
     root.innerHTML = h;
   }).catch(fail);
 }
