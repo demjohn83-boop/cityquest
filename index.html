@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сити Квест</title>
+<title>KvestGo</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   * { -webkit-tap-highlight-color: transparent; }
@@ -40,6 +40,7 @@ var ME = null;
 var allQuests = null;
 var showAllQuests = false;
 var pendingCount = 0;
+var helpCount = 0;
 
 function esc(s) {
   return String(s === undefined || s === null ? '' : s).replace(/[&<>'"]/g, function (c) {
@@ -107,6 +108,7 @@ function showQuests() {
   api('quests').then(function (r) {
     allQuests = r.quests || [];
     pendingCount = r.pending || 0;
+    helpCount = r.help || 0;
     renderQuests();
   }).catch(fail);
 }
@@ -117,12 +119,14 @@ function tgClose() { if (tg && tg.close) { tg.close(); } }
 function renderQuests() {
   var all = allQuests || [];
   var list = all.filter(function (q) { return showAllQuests || q.status === 'active'; });
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест · Админка</h1>' +
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>KvestGo · Админка</h1>' +
     '<button class="ghost" onclick="tgClose()">✖</button></div>' +
     '<button onclick="newQuest()">➕ Новый квест</button>' +
     '<button class="ghost" onclick="showAllRegs()">📋 Заявки' + (pendingCount ? ' (' + pendingCount + ')' : '') + '</button>' +
+    '<button class="ghost" onclick="showHelpList()">🆘 Помощь' + (helpCount ? ' (' + helpCount + ')' : '') + '</button>' +
     '<button class="ghost" onclick="showAllBoard()">🏆 Общий рейтинг</button>' +
     '<button class="ghost" onclick="showAdmins()">👥 Админы</button>' +
+    '<button class="ghost" onclick="showLib()">📚 База точек</button>' +
     '<button class="ghost" onclick="showMy()">👤 Как участник</button>' +
     '<div style="margin-top:6px"><button class="ghost" onclick="toggleAllQuests()">' +
     (showAllQuests ? 'Скрыть неактивные' : 'Показать все (' + all.length + ')') + '</button></div>';
@@ -158,6 +162,45 @@ function showAllRegs() {
 
 function actAll(action, regId) {
   api(action, { regId: regId }).then(function () { showAllRegs(); }).catch(fail);
+}
+
+// ===== Помощь =====
+function showHelp() {
+  root.innerHTML = '<h1>🆘 Помощь</h1>' +
+    '<p class="m">Опиши, что случилось. Админ получит сообщение и поможет.</p>' +
+    '<textarea id="help-text" placeholder="Что случилось?"></textarea>' +
+    '<button onclick="sendHelp()">Отправить</button>' +
+    '<button class="ghost" onclick="showMy()">← Назад</button>';
+}
+
+function sendHelp() {
+  var v = (document.getElementById('help-text').value || '').trim();
+  if (!v) { alert('Напиши, что случилось'); return; }
+  api('helpSend', { text: v }).then(function () {
+    if (tg && tg.showAlert) { tg.showAlert('Отправлено! Админ получит сообщение и ответит в чате.'); } else { alert('Отправлено!'); }
+    showMy();
+  }).catch(fail);
+}
+
+function showHelpList() {
+  api('helpList').then(function (r) {
+    var h = '<h1>🆘 Помощь</h1>';
+    if (!r.list.length) { h += '<p class="m">Открытых просьб о помощи нет.</p>'; }
+    r.list.forEach(function (x) {
+      h += '<div class="card"><div class="t">' + esc(x.name || x.user_id) + '</div>' +
+        '<div class="m">' + esc(String(x.text || '')) + '</div>' +
+        '<button onclick="helpAct(\'helpHint\',' + x.id + ')">💡 Подсказать</button>' +
+        '<button onclick="helpAct(\'helpSkip\',' + x.id + ')">⏭ Пропустить точку</button>' +
+        '<button class="ghost" onclick="helpAct(\'helpResolve\',' + x.id + ')">✓ Закрыть</button>' +
+        '</div>';
+    });
+    h += '<button class="ghost" onclick="showQuests()">← В админку</button>';
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function helpAct(action, id) {
+  api(action, { id: id }).then(function () { showHelpList(); }).catch(fail);
 }
 
 function showAllBoard() {
@@ -219,6 +262,110 @@ function addAdmById() {
   addAdm(Number(v));
 }
 
+// ===== База точек (готовые задания) =====
+function showLib() {
+  api('libList').then(function (r) {
+    var h = '<h1>📚 База точек</h1>' +
+      '<button onclick="libForm(0)">➕ Новая точка базы</button>' +
+      '<button class="ghost" onclick="showQuests()">← В админку</button>';
+    if (!r.list.length) { h += '<p class="m">База пуста. Добавь задания — потом выбирай их в квестах.</p>'; }
+    r.list.forEach(function (p) {
+      h += '<div class="card"><div class="t">' + esc(p.name || p.question) + '</div>' +
+        '<div class="m">' + esc(p.type) + (p.type === 'geo' ? ' · радиус ' + esc(p.radius) + ' м' : '') + '</div>' +
+        '<div class="m">' + esc(p.question || '') + '</div>' +
+        (p.photo ? '<img class="pic" src="' + esc(p.photo) + '" style="max-height:120px" alt="">' : '') +
+        '<button onclick="libForm(' + p.id + ')">✎ Изменить</button>' +
+        '<button class="danger" onclick="libDelete(' + p.id + ')">✕ Удалить</button></div>';
+    });
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function libForm(id) {
+  if (!id) { renderLibForm(null); return; }
+  api('libList').then(function (r) {
+    var p = null;
+    r.list.forEach(function (x) { if (String(x.id) === String(id)) { p = x; } });
+    renderLibForm(p);
+  }).catch(fail);
+}
+
+function renderLibForm(p) {
+  p = p || {};
+  var opts = ['code', 'geo', 'photo'].map(function (t) {
+    return '<option value="' + t + '"' + (p.type === t ? ' selected' : '') + '>' +
+      (t === 'geo' ? 'гео' : (t === 'photo' ? 'фото' : 'текст')) + '</option>';
+  }).join('');
+  root.innerHTML = '<h1>' + (p.id ? 'Точка базы' : 'Новая точка базы') + '</h1>' +
+    '<label>Название (для выбора в списке)</label><input id="l-name" value="' + esc(p.name || '') + '">' +
+    '<label>Тип</label><select id="l-type">' + opts + '</select>' +
+    '<label>Задание</label><textarea id="l-q">' + esc(p.question || '') + '</textarea>' +
+    '<label>Правильный ответ (для текстовой)</label><input id="l-a" value="' + esc(p.answer || '') + '">' +
+    '<label>Подсказка</label><input id="l-h" value="' + esc(p.hint || '') + '">' +
+    '<label>Фото (URL, необязательно — можно и для гео)</label><input id="l-photo" value="' + esc(p.photo || '') + '">' +
+    '<div class="row">' +
+    '<div><label>Широта</label><input id="l-lat" value="' + esc(p.lat || '') + '"></div>' +
+    '<div><label>Долгота</label><input id="l-lng" value="' + esc(p.lng || '') + '"></div>' +
+    '<div><label>Радиус (м)</label><input id="l-r" value="' + esc(p.radius || '') + '"></div>' +
+    '</div>' +
+    '<div style="margin-top:6px"><button class="ghost" onclick="fillLibGeo()">📍 Мои координаты</button>' +
+    '<button class="ghost" onclick="openLibMap()">🗺 На карте</button></div>' +
+    '<div style="margin-top:12px"><button onclick="libSave(' + (p.id || 0) + ')">Сохранить</button>' +
+    '<button class="ghost" onclick="showLib()">← К базе</button></div>';
+}
+
+function libSave(id) {
+  api('libSave', {
+    id: id || undefined,
+    name: document.getElementById('l-name').value.trim(),
+    type: document.getElementById('l-type').value,
+    question: document.getElementById('l-q').value.trim(),
+    answer: document.getElementById('l-a').value.trim(),
+    hint: document.getElementById('l-h').value.trim(),
+    photo: document.getElementById('l-photo').value.trim(),
+    lat: document.getElementById('l-lat').value.trim(),
+    lng: document.getElementById('l-lng').value.trim(),
+    radius: document.getElementById('l-r').value.trim()
+  }).then(function () { showLib(); }).catch(fail);
+}
+
+function libDelete(id) {
+  if (!confirm('Удалить точку из базы?')) { return; }
+  api('libDelete', { id: id }).then(function () { showLib(); }).catch(fail);
+}
+
+function fillLibGeo() { fillGeoInto('l-lat', 'l-lng'); }
+function openLibMap() { openMapFor('l-lat', 'l-lng'); }
+
+// ===== Выбор точки из базы при добавлении в квест =====
+function addPointMenu() {
+  root.innerHTML = '<h1>Добавить точку</h1>' +
+    '<button onclick="showLibPicker()">📚 Из базы</button>' +
+    '<button class="ghost" onclick="editPoint(0)">✏️ Новая точка</button>' +
+    '<button class="ghost" onclick="showQuest(' + currentQuest.id + ')">← Назад</button>';
+}
+
+function showLibPicker() {
+  api('libList').then(function (r) {
+    var h = '<h1>📚 Выбери точку из базы</h1>';
+    if (!r.list.length) { h += '<p class="m">База пуста — добавь задания в разделе «База точек».</p>'; }
+    r.list.forEach(function (p) {
+      h += '<div class="card"><div class="t">' + esc(p.name || p.question) + '</div>' +
+        '<div class="m">' + esc(p.type) + (p.type === 'geo' ? ' · радиус ' + esc(p.radius) + ' м' : '') + '</div>' +
+        '<div class="m">' + esc(p.question || '') + '</div>' +
+        (p.photo ? '<img class="pic" src="' + esc(p.photo) + '" style="max-height:100px" alt="">' : '') +
+        '<button onclick="libAddToQuest(' + p.id + ')">➕ Добавить в квест</button></div>';
+    });
+    h += '<button class="ghost" onclick="addPointMenu()">← Назад</button>';
+    root.innerHTML = h;
+  }).catch(fail);
+}
+
+function libAddToQuest(libId) {
+  api('libAddToQuest', { libId: libId, eventId: currentQuest.id })
+    .then(function () { showQuest(currentQuest.id); }).catch(fail);
+}
+
 function newQuest() {
   root.innerHTML = '<h1>Новый квест</h1>' +
     '<label>Название</label><input id="f-title">' +
@@ -266,7 +413,7 @@ function showQuest(id) {
         '<button class="danger" onclick="delPoint(' + p.id + ')">✕ Удалить</button>' +
         '</div>';
     });
-    h += '<button onclick="editPoint(0)">➕ Добавить точку</button>' + back();
+    h += '<button onclick="addPointMenu()">➕ Добавить точку</button>' + back();
     root.innerHTML = h;
   }).catch(fail);
 }
@@ -306,9 +453,9 @@ function saveEvent(id) {
 
 function pointForm(p) {
   p = p || {};
-  var opts = ['code', 'geo'].map(function (t) {
+  var opts = ['code', 'geo', 'photo'].map(function (t) {
     return '<option value="' + t + '"' + (p.type === t ? ' selected' : '') + '>' +
-      (t === 'geo' ? 'гео' : 'текст') + '</option>';
+      (t === 'geo' ? 'гео' : (t === 'photo' ? 'фото' : 'текст')) + '</option>';
   }).join('');
   return '<h1>' + (p.id ? 'Точка' : 'Новая точка') + '</h1>' +
     '<label>Тип</label><select id="p-type">' + opts + '</select>' +
@@ -353,10 +500,10 @@ function savePoint(pointId) {
   }).then(function () { showQuest(qid); }).catch(fail);
 }
 
-function fillMyGeo() {
+function fillGeoInto(latId, lngId) {
   function put(lat, lng) {
-    document.getElementById('p-lat').value = String(lat).toFixed(6);
-    document.getElementById('p-lng').value = String(lng).toFixed(6);
+    document.getElementById(latId).value = String(lat).toFixed(6);
+    document.getElementById(lngId).value = String(lng).toFixed(6);
   }
   function fallback() {
     if (!navigator.geolocation) { alert('Геолокация недоступна'); return; }
@@ -374,13 +521,17 @@ function fillMyGeo() {
   } else { fallback(); }
 }
 
-function openPointMap() {
-  var lat = (document.getElementById('p-lat') || {}).value || '';
-  var lng = (document.getElementById('p-lng') || {}).value || '';
+function fillMyGeo() { fillGeoInto('p-lat', 'p-lng'); }
+
+function openMapFor(latId, lngId) {
+  var lat = (document.getElementById(latId) || {}).value || '';
+  var lng = (document.getElementById(lngId) || {}).value || '';
   if (!lat || !lng) { alert('Сначала укажи координаты'); return; }
   var u = 'https://maps.google.com/?q=' + encodeURIComponent(lat + ',' + lng);
   if (tg && tg.openLink) { tg.openLink(u); } else { window.open(u, '_blank'); }
 }
+
+function openPointMap() { openMapFor('p-lat', 'p-lng'); }
 
 function delPoint(id) {
   if (!confirm('Удалить точку?')) { return; }
@@ -436,10 +587,11 @@ function initApp() {
 
 function showMy() {
   api('myEvents').then(function (r) {
-    var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>Сити Квест</h1>' +
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>KvestGo</h1>' +
       '<button class="ghost" onclick="tgClose()">✖</button></div>';
     if (ME && ME.isAdmin) { h += '<button class="ghost" onclick="showQuests()">🛠 В админку</button>'; }
     h += '<button class="ghost" onclick="showAllBoard()">🏆 Общий рейтинг</button>';
+    h += '<button class="ghost" onclick="showHelp()">🆘 Помощь</button>';
     h += '<div class="m">Запишись на квест → жди подтверждения админа → жми «Войти» → выполняй задания. Регистр букв не важен.</div>';
     if (!r.events.length) { h += '<p class="m">Пока нет активных квестов.</p>'; }
     r.events.forEach(function (ev) {
@@ -454,6 +606,8 @@ function showMy() {
         if (ev.task.photo) { h += '<img class="pic" src="' + esc(ev.task.photo) + '" alt="">'; }
         if (ev.task.type === 'geo') {
           h += '<button onclick="sendGeo(' + ev.id + ')">📍 Отправить геолокацию</button>';
+        } else if (ev.task.type === 'photo') {
+          h += '<div class="m">📷 Пришли фото в чат с ботом — просто отправь его сообщением. Админ проверит и откроет следующий шаг.</div>';
         } else {
           h += '<input id="ans-' + ev.id + '" placeholder="Твой ответ">' +
             '<button onclick="sendAnswer(' + ev.id + ')">Ответить</button>';
