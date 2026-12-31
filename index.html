@@ -8,25 +8,31 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+  :root { --navy:#15355e; --orange:#f7a600; }
   * { -webkit-tap-highlight-color: transparent; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.4; margin: 0; padding: 14px 14px 90px; background: var(--tg-theme-bg-color, #f1f3f5); color: var(--tg-theme-text-color, #111); }
-  h1 { font-size: 22px; margin: 6px 0 12px; letter-spacing: -0.2px; }
-  h2 { font-size: 17px; margin: 18px 0 8px; }
-  button { font-size: 15px; font-weight: 600; padding: 10px 14px; border-radius: 12px; border: 0; background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #fff); margin: 4px 6px 4px 0; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.45; margin: 0; padding: 0 14px 90px; background: linear-gradient(180deg, #e8f5ff 0%, #d3eaff 45%, #eaf7ff 100%) fixed; color: #123253; }
+  h1 { font-size: 22px; margin: 16px 0 10px; letter-spacing: -0.3px; color: var(--navy); }
+  h2 { font-size: 17px; margin: 18px 0 8px; color: var(--navy); }
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; padding: 14px 0 8px; }
+  .logo { font-size: 32px; font-weight: 900; letter-spacing: -1.2px; line-height: 1; color: var(--navy); }
+  .logo .go { color: var(--orange); }
+  .tagline { font-size: 12px; font-style: italic; font-weight: 600; color: var(--orange); margin-top: 3px; }
+  .icon-btn { background: #e3f0ff; color: var(--navy); border: 0; border-radius: 999px; width: 38px; height: 38px; padding: 0; font-size: 16px; box-shadow: none; }
+  button { font-size: 15px; font-weight: 700; padding: 11px 16px; border-radius: 999px; border: 0; background: linear-gradient(180deg, #ffd257, #ffb300); color: #1a3153; margin: 4px 6px 4px 0; cursor: pointer; box-shadow: 0 3px 8px rgba(247,166,0,.25); }
   button:active { transform: translateY(1px); }
   body.busy button { opacity: .6; }
-  button.ghost { background: transparent; color: var(--tg-theme-link-color, #2481cc); border: 1px solid var(--tg-theme-hint-color, #ccd2da); font-weight: 500; box-shadow: none; }
-  button.danger { background: #d64541; color: #fff; }
-  .card { background: var(--tg-theme-secondary-bg-color, #fff); border-radius: 14px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
-  .t { font-weight: 700; font-size: 16px; }
+  button.ghost { background: #eaf4ff; color: #1b5a9d; border: 0; font-weight: 600; box-shadow: none; }
+  button.danger { background: #e2574c; color: #fff; box-shadow: none; }
+  .card { background: #fff; border-radius: 18px; padding: 13px 15px; margin: 10px 0; box-shadow: 0 4px 14px rgba(23,54,95,.09); border: 1px solid #e2eefb; }
+  .t { font-weight: 800; font-size: 16px; color: var(--navy); }
   .m { font-size: 13px; opacity: .68; margin-top: 3px; }
-  label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 600; opacity: .75; }
-  input, textarea, select { width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px 12px; border: 1px solid var(--tg-theme-hint-color, #ccd2da); border-radius: 10px; background: var(--tg-theme-bg-color, #fff); color: inherit; }
+  label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 700; opacity: .75; }
+  input, textarea, select { width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px 12px; border: 1px solid #cfe0f2; border-radius: 12px; background: #fff; color: #123253; }
   textarea { min-height: 70px; resize: vertical; }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
   .err { color: #d64541; font-weight: 500; }
-  img.pic { display: block; max-width: 100%; border-radius: 12px; margin-top: 8px; }
+  img.pic { display: block; max-width: 100%; border-radius: 14px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -118,6 +124,15 @@ function fail(e) {
 
 function back() { return '<button class="ghost" onclick="showQuests()">← К списку</button>'; }
 
+function brandHeader(sub) {
+  return '<div class="topbar"><div>' +
+    '<div class="logo">📍 Kvest<span class="go">Go</span></div>' +
+    '<div class="tagline">Исследуй. Ищи. Открывай!</div>' +
+    (sub ? '<div class="m">' + esc(sub) + '</div>' : '') +
+    '</div>' +
+    '<button class="icon-btn" onclick="tgClose()">✖</button></div>';
+}
+
 function showQuests() {
   api('quests').then(function (r) {
     allQuests = r.quests || [];
@@ -133,8 +148,7 @@ function tgClose() { if (tg && tg.close) { tg.close(); } }
 function renderQuests() {
   var all = allQuests || [];
   var list = all.filter(function (q) { return showAllQuests || q.status === 'active'; });
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>KvestGo · Админка</h1>' +
-    '<button class="ghost" onclick="tgClose()">✖</button></div>' +
+  var h = brandHeader('Админка') +
     '<button onclick="newQuest()">➕ Новый квест</button>' +
     '<button class="ghost" onclick="showAllRegs()">📋 Заявки' + (pendingCount ? ' (' + pendingCount + ')' : '') + '</button>' +
     '<button class="ghost" onclick="showHelpList()">🆘 Помощь' + (helpCount ? ' (' + helpCount + ')' : '') + '</button>' +
@@ -142,6 +156,8 @@ function renderQuests() {
     '<button class="ghost" onclick="showAdmins()">👥 Админы</button>' +
     '<button class="ghost" onclick="showLib()">📚 База точек</button>' +
     '<button class="ghost" onclick="showMy()">👤 Как участник</button>' +
+    '<button class="ghost" onclick="showArchive()">📦 Архив (' +
+    all.filter(function (q) { return q.status === 'archived'; }).length + ')</button>' +
     '<div style="margin-top:6px"><button class="ghost" onclick="toggleAllQuests()">' +
     (showAllQuests ? 'Скрыть неактивные' : 'Показать все (' + all.length + ')') + '</button></div>';
   if (!list.length) { h += '<p class="m">Квестов пока нет.</p>'; }
@@ -153,6 +169,24 @@ function renderQuests() {
       (q.description ? '<div class="m">' + esc(q.description) + '</div>' : '') +
       '<button onclick="showQuest(' + q.id + ')">Открыть</button></div>';
   });
+  root.innerHTML = h;
+}
+
+// Архив: старые квесты, которые скрыты от участников. Отсюда же перезапуск.
+function showArchive() {
+  var list = (allQuests || []).filter(function (q) { return q.status === 'archived'; });
+  var h = '<h1>📦 Архив квестов</h1>' +
+    '<p class="m">Квесты из архива не видны участникам. Нажми «🔄 Запустить снова» — задашь новую дату, и квест вернётся в работу.</p>';
+  if (!list.length) { h += '<p class="m">Архив пуст.</p>'; }
+  list.forEach(function (q) {
+    h += '<div class="card"><div class="t">' + esc(q.title) + '</div>' +
+      '<div class="m">' + esc(q.city || '') + ' · ' +
+      (q.starts_at ? new Date(Number(q.starts_at)).toLocaleString('ru-RU') : '—') +
+      ' · точек: ' + q.points + '</div>' +
+      '<button onclick="relaunchForm(' + q.id + ')">🔄 Запустить снова</button>' +
+      '<button class="ghost" onclick="showQuest(' + q.id + ')">Открыть</button></div>';
+  });
+  h += '<button class="ghost" onclick="showQuests()">← В админку</button>';
   root.innerHTML = h;
 }
 
@@ -808,8 +842,7 @@ function renderMy(r) {
     return;
   }
 
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>KvestGo</h1>' +
-    '<button class="ghost" onclick="tgClose()">✖</button></div>';
+  var h = brandHeader('');
   if (ME && ME.isAdmin) { h += '<button class="ghost" onclick="showQuests()">🛠 В админку</button>'; }
   h += '<button class="ghost" onclick="showAllBoard()">🏆 Общий рейтинг</button>';
   h += '<button class="ghost" onclick="showHelp()">🆘 Помощь</button>';
@@ -846,8 +879,7 @@ function renderMy(r) {
 
 // Экран «внутри квеста»: только текущее задание, помощь и сообщения — всё здесь.
 function renderQuestScreen(ev, r) {
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><h1>KvestGo</h1>' +
-    '<button class="ghost" onclick="tgClose()">✖</button></div>' + inboxHtml(r);
+  var h = brandHeader('') + inboxHtml(r);
 
   h += '<div class="card"><div class="t">' + esc(ev.title) + '</div>' +
     '<div class="m">' + esc(ev.city || '') + ' · старт ' + (ev.starts_at ? new Date(Number(ev.starts_at)).toLocaleString('ru-RU') : '—') + '</div>' +
